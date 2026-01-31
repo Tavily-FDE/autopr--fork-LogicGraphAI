@@ -210,14 +210,34 @@ async def investigate(
         # --- Run Follow-up Generator ---
         followups = generate_followups(query, narrative)
 
-        # 6. Serialize Graph
+        # 6. Serialize Graph (VISUAL FIX)
         path = result.get('path', [])
         graph_data = nx.node_link_data(gb.graph)
         links_key = 'links' if 'links' in graph_data else 'edges'
-        nodes_to_keep = set(path)
-        if not path:
-             nodes_to_keep = set(n for n, d in sorted(gb.graph.degree, key=lambda x: x[1], reverse=True)[:15])
-            
+        
+        # --- SMART CONTEXT LOGIC ---
+        if path:
+            # Case A: Found a Logic Path. Keep path nodes + their immediate neighbors.
+            nodes_to_keep = set(path)
+            for node in path:
+                if gb.graph.has_node(node):
+                    nodes_to_keep.update(gb.graph.neighbors(node))
+        else:
+            # Case B: Exploration Mode. Keep the Largest Connected Component.
+            # This prevents "floating dots" by forcing us to pick a cluster that is actually linked.
+            try:
+                undirected = gb.graph.to_undirected()
+                if len(undirected) > 0:
+                    largest_cc = max(nx.connected_components(undirected), key=len)
+                    subgraph = undirected.subgraph(largest_cc)
+                    # Pick top 25 most important nodes from this connected cluster
+                    nodes_to_keep = set(n for n, d in sorted(subgraph.degree, key=lambda x: x[1], reverse=True)[:25])
+                else:
+                    nodes_to_keep = set()
+            except Exception as e:
+                # Safety fallback
+                nodes_to_keep = set(n for n, d in sorted(gb.graph.degree, key=lambda x: x[1], reverse=True)[:15])
+
         filtered_nodes = [n for n in graph_data.get('nodes', []) if n['id'] in nodes_to_keep]
         filtered_links = [l for l in graph_data.get(links_key, []) if l['source'] in nodes_to_keep and l['target'] in nodes_to_keep]
 
