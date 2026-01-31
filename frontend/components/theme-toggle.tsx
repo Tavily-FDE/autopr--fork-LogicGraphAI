@@ -14,14 +14,20 @@ export function ThemeToggle({ isDark, onToggle }: ThemeToggleProps) {
       whileHover={{ scale: 1.1 }}
       whileTap={{ scale: 0.9 }}
       onClick={onToggle}
-      // Fixed position: Bottom-6 (24px) Right-6 (24px) from the corner
-      // z-50 ensures it floats above everything else
-      className="fixed bottom-6 right-6 z-50 p-3 rounded-full bg-white dark:bg-[#1e1e1e] shadow-xl border border-gray-200 dark:border-[#333] text-gray-800 dark:text-gray-200 transition-colors"
+      // UPDATE: Used 'bg-card', 'border-border', and 'text-foreground'
+      // This ensures it uses the same CSS variables as the rest of your app
+      className={`
+        fixed bottom-6 right-6 z-50 p-3 rounded-full 
+        shadow-xl transition-colors duration-300
+        border border-border
+        bg-card hover:bg-secondary 
+        text-foreground
+      `}
       aria-label="Toggle Theme"
     >
       {/* Logic:
-         If Dark Mode is ON -> Show Sun (to switch to Light)
-         If Light Mode is ON -> Show Moon (to switch to Dark)
+         If Dark Mode is ON -> Show Sun (Yellow)
+         If Light Mode is ON -> Show Moon (Slate)
       */}
       {isDark ? (
         <Sun className="w-6 h-6 text-yellow-500 fill-yellow-500/20" />
