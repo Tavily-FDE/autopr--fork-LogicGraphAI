@@ -214,7 +214,6 @@ export default function Home() {
         <ThemeToggle isDark={isDark} onToggle={toggleTheme} />
 
         {!currentChatId ? (
-          // Pass Deep Mode props so the toggle works in Hero State
           <HeroState 
              onSendMessage={handleSendMessage} 
              isDeepMode={isDeepMode}
@@ -222,15 +221,16 @@ export default function Home() {
           />
         ) : (
           <div className="flex flex-col h-full overflow-hidden">
-            {/* LAYOUT FIX: 
-                flex-1 and min-h-0 ensures the chat area takes available space 
-                but shrinks correctly if the input bar grows, preventing overflow.
-            */}
             <div className="flex-1 min-h-0 relative">
-               <ChatArea messages={activeMessages} isLoading={isLoading} isDark={isDark} />
+               <ChatArea 
+                  messages={activeMessages} 
+                  isLoading={isLoading} 
+                  isDark={isDark}
+                  onSuggestionClick={(query) => handleSendMessage(query)} 
+               />
             </div>
             
-            {/* Input Container - shrink-0 prevents it from being squished */}
+            {/* Input Container */}
             <div className="p-4 bg-background border-t border-border z-20 flex flex-col gap-2 shrink-0">
                
                {/* File Preview Area */}
