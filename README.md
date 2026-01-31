@@ -1,4 +1,4 @@
-# LogicGraphAI 🧠🔍
+# LogicGraphAI
 
 **A Neuro-Symbolic Truth Engine & Investigative Agent**
 
