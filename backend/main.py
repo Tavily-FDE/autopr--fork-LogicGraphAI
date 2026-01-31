@@ -16,14 +16,16 @@ load_dotenv()
 
 app = FastAPI()
 
-# backend/main.py
+# --- CORS CONFIGURATION ---
+# Note: Origins usually do NOT have a trailing slash
+origins = [
+    "http://localhost:3000",
+    "https://logigraphai.vercel.app" 
+]
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "https://logigraphai.vercel.app/"
-    ], 
+    allow_origins=origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -48,24 +50,47 @@ def contextualize_query(user_input, history):
 
 # --- HELPER: Conflict Detector ---
 def analyze_conflicts(query, evidence_list):
-    if not evidence_list or len(evidence_list) < 2: return None
+    """
+    Checks if the gathered evidence contains contradictory facts.
+    """
+    if not evidence_list or len(evidence_list) < 2:
+        return None
+    
     try:
         client = genai.Client(api_key=os.getenv("GOOGLE_API_KEY"))
+        
+        # Prepare a mini-digest of the evidence
         sources_text = ""
-        for i, item in enumerate(evidence_list[:5]):
+        for i, item in enumerate(evidence_list[:5]): # Check top 5 sources
             sources_text += f"Source {i+1}: {item['content'][:300]}...\n"
 
         prompt = f"""
-        TASK: Analyze these sources for DIRECT FACTUAL CONTRADICTIONS regarding: "{query}".
-        RULES: Look for mismatched numbers/dates/conclusions. Ignore minor wording differences.
-        OUTPUT FORMAT (JSON ONLY): {{ "has_conflict": true/false, "conflict_description": "Brief explanation..." }}
-        SOURCES: {sources_text}
+        TASK: Analyze these sources for DIRECT FACTUAL CONTRADICTIONS regarding the query: "{query}".
+        
+        RULES:
+        1. Look for mismatched numbers, dates, names, or opposite conclusions (e.g., "Source A says safe" vs "Source B says dangerous").
+        2. Ignore minor wording differences or complementary details.
+        3. If a conflict exists, describe it in 1 short sentence.
+        
+        SOURCES:
+        {sources_text}
+        
+        OUTPUT FORMAT (JSON ONLY):
+        {{
+            "has_conflict": true/false,
+            "conflict_description": "Brief explanation of the disagreement..."
+        }}
         """
+        
         response = client.models.generate_content(
-            model="gemini-2.0-flash", contents=prompt, config={'response_mime_type': 'application/json'}
+            model="gemini-2.0-flash", 
+            contents=prompt,
+            config={'response_mime_type': 'application/json'}
         )
+        
         return json.loads(response.text)
-    except Exception:
+    except Exception as e:
+        print(f"Conflict Check Error: {e}")
         return None
 
 # --- NEW HELPER: Follow-up Generator ---
@@ -114,6 +139,7 @@ async def investigate(
         # 1. Process Files
         file_context = ""
         if files:
+            print(f"Processing {len(files)} attached files...")
             file_contents = []
             for file in files:
                 content = ""
@@ -128,29 +154,37 @@ async def investigate(
                         content_bytes = await file.read()
                         content = content_bytes.decode("utf-8")
                     elif file.content_type.startswith("image/"):
-                        content = f"[Image File: {file.filename} - Visual analysis skipped]"
+                        content = f"[Image File: {file.filename} - Visual analysis skipped (Text-only mode)]"
 
                     if content:
                         preview = content[:6000] 
                         file_contents.append(f"\n=== DOCUMENT CONTENT: {file.filename} ===\n{preview}\n=== END DOCUMENT ===\n")
                     else:
                         file_contents.append(f"[File: {file.filename} - Unreadable]")
-                except Exception:
+                except Exception as e:
+                    print(f"Error reading {file.filename}: {e}")
                     file_contents.append(f"[Error reading file: {file.filename}]")
             file_context = "\n".join(file_contents)
 
         # 2. Context Strategy
         if files:
             final_query = f"""
-            SYSTEM INSTRUCTION: Answer ONLY based on the facts found in these documents.
-            SOURCE MATERIAL: {file_context}
-            USER QUESTION: {query}
+            SYSTEM INSTRUCTION: The user is asking a question based on the provided SOURCE MATERIAL. 
+            Answer ONLY based on the facts found in these documents. 
+            Do NOT hallucinate. Do NOT describe the document type unless asked.
+            Extract the specific answer requested.
+
+            SOURCE MATERIAL:
+            {file_context}
+
+            USER QUESTION:
+            {query}
             """
         else:
             core_query = contextualize_query(query, history_list)
             final_query = core_query
 
-        # 3. Research
+        # 3. Research/Analysis
         agent = WebAgent()
         limit = 12 if deep_mode else 5
         evidence = agent.deep_research(final_query, max_sources=limit)
@@ -158,6 +192,7 @@ async def investigate(
         if not evidence and not files:
              return {"error": "No results found. Try a different query."}
 
+        # --- Run Conflict Detection ---
         conflict_data = analyze_conflicts(query, evidence)
 
         # 4. Build Graph
@@ -167,21 +202,22 @@ async def investigate(
             if data.get('triples'):
                 gb.build_graph(data, source_url=item['url'])
         
-        # 5. Verification
+        # 5. Neuro-Symbolic Verification
         qe = QueryEngine(gb.graph)
         result = qe.find_path(final_query)
         narrative = qe.generate_synthesis(final_query, result)
 
-        # --- NEW: Generate Follow-ups ---
+        # --- Run Follow-up Generator ---
         followups = generate_followups(query, narrative)
 
-        # 6. Serialize
+        # 6. Serialize Graph
         path = result.get('path', [])
         graph_data = nx.node_link_data(gb.graph)
         links_key = 'links' if 'links' in graph_data else 'edges'
         nodes_to_keep = set(path)
         if not path:
              nodes_to_keep = set(n for n, d in sorted(gb.graph.degree, key=lambda x: x[1], reverse=True)[:15])
+            
         filtered_nodes = [n for n in graph_data.get('nodes', []) if n['id'] in nodes_to_keep]
         filtered_links = [l for l in graph_data.get(links_key, []) if l['source'] in nodes_to_keep and l['target'] in nodes_to_keep]
 
@@ -191,7 +227,7 @@ async def investigate(
             "verdict": result['status'], 
             "evidence": evidence,
             "conflict": conflict_data,
-            "followups": followups, # <--- Return Follow-ups
+            "followups": followups, 
             "graph": {"nodes": filtered_nodes, "links": filtered_links}, 
             "raw_logic": result.get('answer', result.get('message'))
         }
