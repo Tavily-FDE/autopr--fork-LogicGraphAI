@@ -1,14 +1,17 @@
 'use client';
 
-import { useState } from 'react';
-import { motion } from 'framer-motion';
-import { Plus, Mic, Send, Rocket, PenTool, Calendar, PartyPopper } from 'lucide-react';
+import { useState, useRef } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Plus, Mic, Send, Rocket, PenTool, Calendar, PartyPopper, X, FileText, Image as ImageIcon, Zap, Layers } from 'lucide-react';
 
 interface HeroStateProps {
-  onSendMessage: (message: string) => void;
+  onSendMessage: (message: string, files?: File[]) => void;
+  // --- NEW: Added props for the toggle ---
+  isDeepMode: boolean;
+  setIsDeepMode: (mode: boolean) => void;
 }
 
-// Updated with your specific reference prompts, using the premium v0 Card layout
+// Premium Card Data
 const inspirationCards = [
   { 
     icon: Rocket, 
@@ -36,19 +39,75 @@ const inspirationCards = [
   },
 ];
 
-export function HeroState({ onSendMessage }: HeroStateProps) {
+export function HeroState({ onSendMessage, isDeepMode, setIsDeepMode }: HeroStateProps) {
   const [inputValue, setInputValue] = useState('');
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [isListening, setIsListening] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // --- Handlers ---
 
   const handleSend = () => {
-    if (inputValue.trim()) {
-      onSendMessage(inputValue);
+    if (inputValue.trim() || selectedFiles.length > 0) {
+      onSendMessage(inputValue, selectedFiles);
       setInputValue('');
+      setSelectedFiles([]);
     }
   };
 
   const handleCardClick = (prompt: string) => {
-    onSendMessage(prompt);
+    onSendMessage(prompt, []); // No files for card clicks
     setInputValue('');
+  };
+
+  // File Handlers
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files) {
+      const newFiles = Array.from(e.target.files);
+      setSelectedFiles(prev => [...prev, ...newFiles]);
+    }
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const removeFile = (index: number) => {
+    setSelectedFiles(prev => prev.filter((_, i) => i !== index));
+  };
+
+  const getFileIcon = (file: File) => {
+    if (file.type.startsWith('image/')) return <ImageIcon className="w-3 h-3" />;
+    return <FileText className="w-3 h-3" />;
+  };
+
+  // Voice Handler
+  const handleVoiceInput = () => {
+    if (!('webkitSpeechRecognition' in window)) {
+      alert("Voice input is not supported in this browser.");
+      return;
+    }
+
+    if (isListening) return;
+
+    const recognition = new (window as any).webkitSpeechRecognition();
+    recognition.lang = 'en-US';
+    recognition.continuous = false;
+    recognition.interimResults = false;
+
+    setIsListening(true);
+
+    recognition.onresult = (event: any) => {
+      const transcript = event.results[0][0].transcript;
+      setInputValue(prev => prev + (prev ? ' ' : '') + transcript);
+      setIsListening(false);
+    };
+
+    recognition.onerror = (event: any) => {
+      console.error("Speech error", event.error);
+      setIsListening(false);
+    };
+
+    recognition.onend = () => setIsListening(false);
+
+    recognition.start();
   };
 
   return (
@@ -78,28 +137,88 @@ export function HeroState({ onSendMessage }: HeroStateProps) {
         initial={{ y: 20, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
         transition={{ delay: 0.3, duration: 0.5 }}
-        className="w-full max-w-2xl mb-12"
+        className="w-full max-w-2xl mb-12 space-y-4"
       >
+        {/* File Previews */}
+        <AnimatePresence>
+          {selectedFiles.length > 0 && (
+            <motion.div 
+               initial={{ opacity: 0, y: 10 }} 
+               animate={{ opacity: 1, y: 0 }} 
+               exit={{ opacity: 0 }}
+               className="flex flex-wrap gap-2 justify-center"
+            >
+              {selectedFiles.map((file, i) => (
+                <div key={i} className="flex items-center gap-2 bg-secondary px-3 py-1.5 rounded-full text-xs font-medium text-foreground border border-border animate-in fade-in slide-in-from-bottom-2">
+                  {getFileIcon(file)}
+                  <span className="truncate max-w-[150px]">{file.name}</span>
+                  <button onClick={() => removeFile(i)} className="hover:text-destructive transition-colors">
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         <div className="relative group">
           {/* Glowing background effect */}
           <div className="absolute inset-0 bg-gradient-to-r from-blue-500 via-purple-500 to-red-500 rounded-full opacity-0 group-hover:opacity-20 blur-xl transition-opacity duration-500" />
           
-          <div className="relative flex items-center bg-card border border-border rounded-full px-6 py-4 shadow-lg hover:shadow-xl transition-all duration-300">
-            <Plus className="w-6 h-6 text-muted-foreground mr-4" />
+          <div className="relative flex items-center bg-card border border-border rounded-full px-4 py-3 shadow-lg hover:shadow-xl transition-all duration-300">
+            {/* Hidden File Input */}
+            <input 
+                type="file" 
+                multiple 
+                className="hidden" 
+                ref={fileInputRef} 
+                onChange={handleFileSelect}
+                accept=".pdf,.doc,.docx,.txt,image/*" 
+            />
+
+            {/* Plus Button */}
+            <button 
+                onClick={() => fileInputRef.current?.click()}
+                className="text-muted-foreground hover:text-foreground hover:bg-secondary rounded-full p-2 transition-all mr-1"
+                title="Upload files"
+            >
+              <Plus className="w-5 h-5" />
+            </button>
+
+            {/* --- NEW: Fast/Deep Toggle --- */}
+            <button
+              onClick={() => setIsDeepMode(!isDeepMode)}
+              className={`
+                flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider transition-all mr-2
+                ${isDeepMode 
+                  ? 'bg-blue-600 text-white shadow-md' 
+                  : 'bg-secondary text-muted-foreground hover:bg-secondary/80'}
+              `}
+            >
+              {isDeepMode ? <Layers className="w-3.5 h-3.5" /> : <Zap className="w-3.5 h-3.5" />}
+              <span className="hidden sm:inline">{isDeepMode ? "Deep" : "Fast"}</span>
+            </button>
+
             <input
               type="text"
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleSend()}
               placeholder="Ask anything..."
-              className="flex-1 bg-transparent outline-none text-lg text-foreground placeholder-muted-foreground"
+              className="flex-1 bg-transparent outline-none text-lg text-foreground placeholder-muted-foreground min-w-0"
               autoFocus
             />
-            <div className="flex items-center gap-3">
-              <button className="p-2 hover:bg-secondary rounded-full transition-colors duration-200 text-muted-foreground hover:text-foreground">
+            
+            <div className="flex items-center gap-2 ml-2">
+              <button 
+                onClick={handleVoiceInput}
+                className={`p-2 rounded-full transition-colors duration-200 ${isListening ? 'bg-red-500/10 text-red-500 animate-pulse' : 'hover:bg-secondary text-muted-foreground hover:text-foreground'}`}
+                title="Voice input"
+              >
                 <Mic className="w-5 h-5" />
               </button>
-              {inputValue.trim() && (
+              
+              {(inputValue.trim() || selectedFiles.length > 0) && (
                 <button
                   onClick={handleSend}
                   className="p-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-full transition-all duration-200 shadow-md animate-in zoom-in"
@@ -112,7 +231,7 @@ export function HeroState({ onSendMessage }: HeroStateProps) {
         </div>
       </motion.div>
 
-      {/* Inspiration Cards (User Reference + v0 Design) */}
+      {/* Inspiration Cards */}
       <motion.div
         initial={{ y: 20, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
