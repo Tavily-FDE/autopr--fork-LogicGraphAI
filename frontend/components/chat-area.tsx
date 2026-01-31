@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Copy, Sparkles, Share2 } from 'lucide-react';
 import GraphView from '@/components/GraphView'; 
-import { ThinkingIndicator } from '@/components/thinking-indicator'; // <--- NEW IMPORT
+import { ThinkingIndicator } from '@/components/thinking-indicator';
 
 interface Message {
   role: string;
@@ -84,7 +84,11 @@ export function ChatArea({ messages, isLoading, isDark }: ChatAreaProps) {
                     
                     {/* Graph Visualization */}
                     <div className="h-64 w-full relative bg-card border-b border-border">
-                       <GraphView data={message.data.graph} isDark={isDark} />
+                       <GraphView 
+                          data={message.data.graph} 
+                          evidence={message.data.evidence} // <--- UPDATED: Passing evidence prop
+                          isDark={isDark} 
+                       />
                     </div>
 
                     <div className="px-4 py-3 bg-card">
@@ -115,7 +119,7 @@ export function ChatArea({ messages, isLoading, isDark }: ChatAreaProps) {
             </motion.div>
           ))}
 
-          {/* NEW: Smart Thinking Indicator */}
+          {/* Smart Thinking Indicator */}
           {isLoading && (
             <motion.div
               initial={{ opacity: 0, y: 10 }}
