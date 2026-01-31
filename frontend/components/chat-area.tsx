@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Copy, Sparkles, Share2 } from 'lucide-react';
 import GraphView from '@/components/GraphView'; 
+import { ThinkingIndicator } from '@/components/thinking-indicator'; // <--- NEW IMPORT
 
 interface Message {
   role: string;
@@ -114,24 +115,16 @@ export function ChatArea({ messages, isLoading, isDark }: ChatAreaProps) {
             </motion.div>
           ))}
 
+          {/* NEW: Smart Thinking Indicator */}
           {isLoading && (
             <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
               className="flex justify-start gap-4"
             >
-               <div className="shrink-0 mt-1">
-                  <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-purple-500 flex items-center justify-center shadow-md animate-pulse">
-                    <div className="w-2 h-2 bg-white rounded-full" />
-                  </div>
-                </div>
-                <div className="bg-card border border-border px-6 py-4 rounded-2xl rounded-bl-sm shadow-sm">
-                   <div className="flex gap-1.5">
-                      <span className="w-1.5 h-1.5 bg-muted-foreground/40 rounded-full animate-bounce" style={{ animationDelay: '0ms' }}/>
-                      <span className="w-1.5 h-1.5 bg-muted-foreground/40 rounded-full animate-bounce" style={{ animationDelay: '150ms' }}/>
-                      <span className="w-1.5 h-1.5 bg-muted-foreground/40 rounded-full animate-bounce" style={{ animationDelay: '300ms' }}/>
-                   </div>
-                </div>
+               <div className="bg-card border border-border rounded-2xl shadow-sm overflow-hidden">
+                  <ThinkingIndicator />
+               </div>
             </motion.div>
           )}
         </AnimatePresence>

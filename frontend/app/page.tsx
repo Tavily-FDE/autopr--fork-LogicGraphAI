@@ -5,13 +5,16 @@ import { Sidebar, ChatSession } from '@/components/sidebar';
 import { ChatArea } from '@/components/chat-area';
 import { HeroState } from '@/components/hero-state';
 import { ThemeToggle } from '@/components/theme-toggle';
-import { Send } from 'lucide-react';
+import { Send, Zap, Layers } from 'lucide-react'; // <--- Imported new icons
 
 export default function Home() {
   const [isDark, setIsDark] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
   const [input, setInput] = useState('');
+  
+  // --- NEW: Deep Mode State ---
+  const [isDeepMode, setIsDeepMode] = useState(false);
 
   // --- STATE: The "Real" Chat History ---
   const [chatHistory, setChatHistory] = useState<ChatSession[]>([]);
@@ -75,7 +78,7 @@ export default function Home() {
     if (currentChatId === id) setCurrentChatId(null);
   };
 
-  // --- NEW: Handle Clear All History ---
+  // --- Handle Clear All History ---
   const handleClearAll = () => {
     if (window.confirm("Are you sure you want to delete all chat history?")) {
         setChatHistory([]);
@@ -94,11 +97,28 @@ export default function Home() {
 
     // A. If we are in "Hero Mode", create a NEW chat session first
     if (!activeChatId) {
+       // --- NEW: Custom Date Formatting ---
+       const now = new Date();
+       const day = now.getDate();
+       const month = now.toLocaleString('default', { month: 'short' });
+       const year = now.getFullYear();
+       
+       const suffix = (d: number) => {
+         if (d > 3 && d < 21) return 'th';
+         switch (d % 10) {
+           case 1: return "st";
+           case 2: return "nd";
+           case 3: return "rd";
+           default: return "th";
+         }
+       };
+       const formattedDate = `${day}${suffix(day)} ${month} ${year}`;
+
        const newId = Date.now().toString();
        const newSession: ChatSession = {
           id: newId,
           title: text.length > 30 ? text.substring(0, 30) + "..." : text, // Auto-title
-          date: new Date().toLocaleDateString(),
+          date: formattedDate, // <--- Using the pretty date
           messages: []
        };
        // Add to history immediately
@@ -130,7 +150,7 @@ export default function Home() {
         body: JSON.stringify({ 
           query: text, 
           history: historyForBackend,
-          deep_mode: true 
+          deep_mode: isDeepMode // <--- NEW: Connected to backend
         }),
       });
       
@@ -173,7 +193,6 @@ export default function Home() {
   return (
     <div className={`flex h-screen bg-background text-foreground transition-colors duration-300 ${isDark ? 'dark' : ''}`}>
       
-      {/* 1. Sidebar with Real Props */}
       <Sidebar 
          isOpen={sidebarOpen} 
          chats={chatHistory} 
@@ -181,13 +200,12 @@ export default function Home() {
          onNewChat={handleNewChat}
          onSelectChat={handleSelectChat}
          onDeleteChat={handleDeleteChat}
-         onClearAll={handleClearAll} // <--- Passes the Clear logic to Sidebar
+         onClearAll={handleClearAll}
       />
       
       <div className="flex-1 flex flex-col relative overflow-hidden">
         <ThemeToggle isDark={isDark} onToggle={toggleTheme} />
 
-        {/* 2. Show Hero if no chat selected, otherwise Chat Area */}
         {!currentChatId ? (
           <HeroState onSendMessage={handleSendMessage} />
         ) : (
@@ -198,21 +216,47 @@ export default function Home() {
                 isDark={isDark} 
             />
             
-            {/* Input Bar */}
+            {/* Input Bar with Deep Search Toggle */}
             <div className="p-4 bg-background border-t border-border z-20">
-               <div className="max-w-4xl mx-auto relative flex items-center bg-secondary/50 border border-input rounded-full px-4 py-3 shadow-sm focus-within:shadow-md transition-shadow">
+               <div className={`
+                 max-w-4xl mx-auto relative flex items-center gap-2
+                 bg-secondary/30 border border-input rounded-3xl p-2 shadow-sm 
+                 focus-within:shadow-md focus-within:border-primary/50 transition-all duration-300
+               `}>
+                  
+                  {/* NEW: Toggle Button */}
+                  <button
+                    onClick={() => setIsDeepMode(!isDeepMode)}
+                    className={`
+                      flex items-center gap-2 px-3 py-2 rounded-2xl text-xs font-bold uppercase tracking-wider transition-all
+                      ${isDeepMode 
+                        ? 'bg-blue-600 text-white shadow-md' 
+                        : 'bg-transparent text-muted-foreground hover:bg-secondary'}
+                    `}
+                    title={isDeepMode ? "Deep Search Active" : "Fast Search Active"}
+                  >
+                    {isDeepMode ? <Layers className="w-4 h-4" /> : <Zap className="w-4 h-4" />}
+                    <span className="hidden sm:inline">{isDeepMode ? "Deep" : "Fast"}</span>
+                  </button>
+
                   <input
                     type="text"
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
                     onKeyDown={(e) => e.key === 'Enter' && (handleSendMessage(input), setInput(''))}
-                    placeholder="Ask follow-up..."
-                    className="flex-1 bg-transparent border-none focus:outline-none px-4 text-foreground placeholder-muted-foreground"
+                    placeholder={isDeepMode ? "Ask a complex question..." : "Ask anything..."}
+                    className="flex-1 bg-transparent border-none focus:outline-none px-2 text-foreground placeholder-muted-foreground text-sm sm:text-base"
                   />
+                  
                   <button 
                      onClick={() => (handleSendMessage(input), setInput(''))} 
                      disabled={!input.trim() || isLoading}
-                     className="p-2 bg-primary text-primary-foreground rounded-full hover:opacity-90 transition-opacity disabled:opacity-50"
+                     className={`
+                       p-2.5 rounded-full transition-all duration-200
+                       ${!input.trim() || isLoading 
+                          ? 'bg-muted text-muted-foreground opacity-50 cursor-not-allowed' 
+                          : 'bg-primary text-primary-foreground hover:scale-105 shadow-md'}
+                     `}
                   >
                     <Send className="w-4 h-4" />
                   </button>
