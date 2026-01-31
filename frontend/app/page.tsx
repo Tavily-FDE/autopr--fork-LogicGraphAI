@@ -5,11 +5,15 @@ import { Sidebar, ChatSession } from '@/components/sidebar';
 import { ChatArea } from '@/components/chat-area';
 import { HeroState } from '@/components/hero-state';
 import { ThemeToggle } from '@/components/theme-toggle';
-import { Send, Zap, Layers, Plus, X, FileText, Image as ImageIcon } from 'lucide-react';
+// --- NEW: Import Menu icon ---
+import { Send, Zap, Layers, Plus, X, FileText, Image as ImageIcon, Menu } from 'lucide-react';
 
 export default function Home() {
   const [isDark, setIsDark] = useState(false);
+  
+  // --- Sidebar State ---
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  
   const [isLoading, setIsLoading] = useState(false);
   const [input, setInput] = useState('');
   
@@ -34,6 +38,11 @@ export default function Home() {
     const savedChats = localStorage.getItem('chatHistory');
     if (savedChats) {
        try { setChatHistory(JSON.parse(savedChats)); } catch (e) { console.error(e); }
+    }
+
+    // --- NEW: Auto-close sidebar on mobile load ---
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+        setSidebarOpen(false);
     }
   }, []);
 
@@ -176,6 +185,7 @@ export default function Home() {
           formData.append('files', file);
       });
 
+      // --- FIX: Use Env Var for Production ---
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
       const res = await fetch(`${apiUrl}/api/investigate`, {
         method: 'POST',
@@ -203,6 +213,7 @@ export default function Home() {
     <div className={`flex h-screen bg-background text-foreground transition-colors duration-300 ${isDark ? 'dark' : ''}`}>
       <Sidebar 
          isOpen={sidebarOpen} 
+         setIsOpen={setSidebarOpen} // --- Pass Setter for Mobile ---
          chats={chatHistory} 
          currentChatId={currentChatId}
          onNewChat={handleNewChat}
@@ -211,8 +222,21 @@ export default function Home() {
          onClearAll={handleClearAll}
       />
       
-      <div className="flex-1 flex flex-col relative overflow-hidden">
-        <ThemeToggle isDark={isDark} onToggle={toggleTheme} />
+      <div className="flex-1 flex flex-col relative overflow-hidden w-full">
+        {/* --- NEW: Mobile Header & Theme Toggle Wrapper --- */}
+        <div className="absolute top-4 right-4 z-30 flex items-center gap-2">
+            <ThemeToggle isDark={isDark} onToggle={toggleTheme} />
+        </div>
+
+        {/* --- NEW: Mobile Menu Button (Visible only on mobile) --- */}
+        <div className="absolute top-4 left-4 z-30 md:hidden">
+            <button 
+                onClick={() => setSidebarOpen(true)}
+                className="p-2 bg-background/80 backdrop-blur-md border border-border rounded-lg shadow-sm hover:bg-secondary transition-colors"
+            >
+                <Menu className="w-5 h-5 text-foreground" />
+            </button>
+        </div>
 
         {!currentChatId ? (
           <HeroState 
