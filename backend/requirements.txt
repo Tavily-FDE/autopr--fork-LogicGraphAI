@@ -1,11 +1,11 @@
 fastapi
 uvicorn
-pydantic
-google-generativeai
+python-multipart
 networkx
+google-genai
 python-dotenv
-beautifulsoup4
-langchain
-langchain-community
+pypdf
 pymupdf
 requests
+langchain-community
+beautifulsoup4
