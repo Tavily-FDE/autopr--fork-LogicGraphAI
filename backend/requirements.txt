@@ -9,3 +9,4 @@ pymupdf
 requests
 langchain-community
 beautifulsoup4
+tavily-python

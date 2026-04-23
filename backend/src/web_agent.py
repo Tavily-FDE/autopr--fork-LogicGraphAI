@@ -2,6 +2,7 @@ import requests
 import json
 import os
 from google import genai
+from tavily import TavilyClient
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -13,10 +14,17 @@ class WebAgent:
     def __init__(self):
         self.serper_key = os.getenv("SERPER_API_KEY")
         self.gemini_key = os.getenv("GOOGLE_API_KEY")
-        
-        if not self.serper_key:
-            raise ValueError("Missing SERPER_API_KEY in .env file. Get one at serper.dev")
-            
+        self.search_provider = os.getenv("SEARCH_PROVIDER", "serper").lower()
+
+        if self.search_provider == "tavily":
+            tavily_key = os.getenv("TAVILY_API_KEY")
+            if not tavily_key:
+                raise ValueError("Missing TAVILY_API_KEY in .env file. Get one at app.tavily.com")
+            self.tavily_client = TavilyClient(api_key=tavily_key)
+        else:
+            if not self.serper_key:
+                raise ValueError("Missing SERPER_API_KEY in .env file. Get one at serper.dev")
+
         self.client = genai.Client(api_key=self.gemini_key)
 
     def generate_sub_queries(self, original_query: str):
@@ -88,6 +96,22 @@ class WebAgent:
             print(f"Error searching Google: {e}")
             return []
 
+    def search_tavily(self, query):
+        """
+        Uses Tavily API to get search results.
+        """
+        try:
+            response = self.tavily_client.search(
+                query=query,
+                max_results=8,
+                search_depth="advanced",
+                include_raw_content=False,
+            )
+            return response.get("results", [])
+        except Exception as e:
+            print(f"Error searching Tavily: {e}")
+            return []
+
     def deep_research(self, query: str, max_sources=15):
         print(f"Brainstorming research angles for: '{query}'...")
         sub_queries = self.generate_sub_queries(query)
@@ -97,26 +121,47 @@ class WebAgent:
         seen_urls = set()
         
         for sq in sub_queries:
-            print(f"Serper Search: {sq}...")
-            results = self.search_google(sq)
-            
-            for r in results:
-                link = r.get('link')
-                
-                # --- APPLY THE FIREWALL ---
-                if link not in seen_urls and self.is_trusted_source(link):
-                    seen_urls.add(link)
-                    
-                    content = r.get('snippet', '')
-                    title = r.get('title', 'Source')
-                    
-                    if content:
-                        all_results.append({
-                            "url": link,
-                            "title": title,
-                            "content": content,
-                            "query_context": sq
-                        })
+            if self.search_provider == "tavily":
+                print(f"Tavily Search: {sq}...")
+                results = self.search_tavily(sq)
+
+                for r in results:
+                    link = r.get('url')
+
+                    if link and link not in seen_urls and self.is_trusted_source(link):
+                        seen_urls.add(link)
+
+                        content = r.get('content', '')
+                        title = r.get('title', 'Source')
+
+                        if content:
+                            all_results.append({
+                                "url": link,
+                                "title": title,
+                                "content": content,
+                                "query_context": sq
+                            })
+            else:
+                print(f"Serper Search: {sq}...")
+                results = self.search_google(sq)
+
+                for r in results:
+                    link = r.get('link')
+
+                    # --- APPLY THE FIREWALL ---
+                    if link not in seen_urls and self.is_trusted_source(link):
+                        seen_urls.add(link)
+
+                        content = r.get('snippet', '')
+                        title = r.get('title', 'Source')
+
+                        if content:
+                            all_results.append({
+                                "url": link,
+                                "title": title,
+                                "content": content,
+                                "query_context": sq
+                            })
 
         print(f"Retrieved {len(all_results)} VALID sources (filtered for credibility).")
         return all_results[:max_sources]
